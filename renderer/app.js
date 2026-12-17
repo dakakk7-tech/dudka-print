@@ -42,7 +42,7 @@ const VIEWS = {
         b.disabled = false;
       }));
     };
-    const load = async () => { try { const d = await api('GET', '/admin/orders?status=ACTIVE'); items = (d.items || []).filter((o) => o.deliveryType !== 'PICKUP'); } catch (e) { items = items || []; } draw(); };
+    const load = async () => { try { const d = await api('GET', '/admin/orders?status=ACTIVE&pc=1'); items = (d.items || []).filter((o) => o.deliveryType !== 'PICKUP'); } catch (e) { items = items || []; } draw(); };
     load();
     const st = every(7000, load);
     return () => st();
@@ -95,7 +95,7 @@ function shell(me) {
     <div class="conn"><span class="dot" id="dot"></span><span id="ctext">На связи</span><span id="ver" style="margin-left:auto;color:var(--dim)"></span></div>
     <div class="me"><div class="avatar">${esc((me.name || '?')[0].toUpperCase())}</div><div class="who"><b>${esc(me.name)}</b><small>${esc(me.role || '')}</small></div>
     <button class="iconbtn" id="out" title="Выйти">${icon('out')}</button></div></aside>
-    <main><div class="top"><div><h1 id="h1"></h1><div class="sub" id="sub"></div></div></div><div class="view" id="view"></div></main>`;
+    <main><div class="top"><div><h1 id="h1"></h1><div class="sub" id="sub"></div></div><div id="citysw" style="margin-left:auto;display:flex;gap:6px;align-items:center"></div></div><div class="view" id="view"></div></main>`;
   $$('.nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
   $('#out').onclick = async () => { if (confirm('Выйти? Печать на этом компьютере остановится.')) { await window.dudka.logout(); login(); } };
   window.dudka.version().then((v) => { $('#ver').textContent = 'v' + v; }).catch(() => {});
@@ -119,7 +119,7 @@ function startPollers() {
   let seen = null;
   stops.push(every(5000, async () => {
     let d;
-    try { d = await api('GET', '/admin/orders?status=NEW'); } catch (e) { return; }
+    try { d = await api('GET', '/admin/orders?status=NEW&pc=1'); } catch (e) { return; }
     if (seen === null) { seen = new Set(d.items.map((o) => o.id)); return; }
     const fresh = d.items.filter((o) => !seen.has(o.id));
     fresh.forEach((o) => seen.add(o.id));
@@ -132,6 +132,21 @@ function startPollers() {
   }));
 }
 
+/* CITY_24: город печати. Основатель переключает, остальные печатают свой город */
+const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', ALL: 'Все города' };
+async function drawCity(role) {
+  const box = $('#citysw'); if (!box) return;
+  let d = {};
+  try { d = await api('GET', '/admin/city'); } catch (e) { return; }
+  if (role !== 'FOUNDER') { box.innerHTML = `<span class="pill">📍 ${esc(CITY_NAMES[d.city] || 'Комсомольск')}</span>`; return; }
+  const pc = d.print || 'KMS';
+  box.innerHTML = `<span class="muted" style="font-size:13px">Печатать:</span>` + ['KMS', 'AMR', 'ALL'].map((k) => `<button class="btn ${k === pc ? 'primary' : ''}" data-c="${k}">${CITY_NAMES[k]}</button>`).join('');
+  $$('[data-c]', box).forEach((b) => (b.onclick = async () => {
+    try { await api('GET', '/admin/city/print?c=' + b.dataset.c); toast('Печать', 'Теперь печатаю: ' + CITY_NAMES[b.dataset.c]); } catch (e) { toast('Не получилось', e.message, 'err'); }
+    drawCity(role); go(cur);
+  }));
+}
+
 async function boot() {
   stopAll();
   root.innerHTML = '<div class="login"><div class="spin"></div></div>';
@@ -139,6 +154,7 @@ async function boot() {
     const chk = await api('GET', '/pc/check');
     state.role = chk.role;
     shell({ name: chk.name || 'Сотрудник', role: chk.role });
+    drawCity(chk.role);
     startPollers();
     go(cur);
     pullPrefs();
