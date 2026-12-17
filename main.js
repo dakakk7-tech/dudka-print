@@ -199,7 +199,16 @@ ipcMain.handle('print:usb', () => new Promise((resolve) => {
 ipcMain.handle('print:printers', async () => {
   try {
     const list = await win.webContents.getPrintersAsync();
-    return list.map((x) => ({ name: x.name, title: x.displayName || x.name, isDefault: !!x.isDefault, status: x.status }));
+    // CITY_25: Windows часто пишет «готов», даже когда USB-принтер отключён — спрашиваем систему напрямую
+    let off = {};
+    if (process.platform === 'win32') {
+      try {
+        const out = await new Promise((res) => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$p=Get-CimInstance Win32_Printer|Select-Object Name,WorkOffline,PrinterStatus,PortName; $d=@(Get-PnpDevice -PresentOnly -Class Printer -ErrorAction SilentlyContinue); $p|ForEach-Object{[pscustomobject]@{n=$_.Name;off=($_.WorkOffline -or $_.PrinterStatus -eq 7 -or ($_.PortName -like 'USB*' -and $d.Count -eq 0))}}|ConvertTo-Json -Compress"], { timeout: 8000, windowsHide: true }, (e, so) => res(e ? '' : String(so || ''))));
+        const j = out.trim() ? JSON.parse(out) : [];
+        for (const r of Array.isArray(j) ? j : [j]) if (r && r.n) off[r.n] = !!r.off;
+      } catch (e) { off = {}; }
+    }
+    return list.map((x) => ({ name: x.name, title: x.displayName || x.name, isDefault: !!x.isDefault, status: x.status, offline: !!off[x.name] }));
   } catch (e) { return null; }
 });
 ipcMain.handle('print:html', async (_e, html, silent, size, device) => {
