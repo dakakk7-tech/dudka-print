@@ -1,6 +1,7 @@
 // Дудка Печать: станция печати наклеек на доставку. PRINT_APP_V1
 import { $, $$, api, esc, money, every, on, emit, state, toast, icon, chime, notify, pullPrefs, hm } from './core.js';
 import { showLogin } from './login.js';
+import { LEGAL_FOOT, bindLegal } from './legal.js'; // LEGAL_DOCS_API
 import { printLabel, printLog, checkPrinter, labelPrinter, setLabelPrinter, LABEL_SIZES, labelSize, setLabelSize, stationOn, setStation,
   autoPrintOn, setAutoPrint, autoPrintLabel, runPrintQueue, sampleOrder, logPrint } from './print.js';
 
@@ -92,11 +93,13 @@ on('twofa-setup', () => toast('Нужна двухэтапная проверк�
 function shell(me) {
   root.innerHTML = `<aside class="side"><div class="brand"><div class="logo">Д</div><div><b>Дудка Печать</b><span>Станция наклеек</span></div></div>
     <nav class="nav">${Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${icon(v.ic)}${v.name}</button>`).join('')}</nav><div class="grow"></div><div id="ptr" style="padding:0 14px 8px;font-size:12px;color:var(--dim)"></div>
+    ${LEGAL_FOOT}
     <div class="conn"><span class="dot" id="dot"></span><span id="ctext">На связи</span><span id="ver" style="margin-left:auto;color:var(--dim)"></span></div>
     <div class="me"><div class="avatar">${esc((me.name || '?')[0].toUpperCase())}</div><div class="who"><b>${esc(me.name)}</b><small>${esc(me.role || '')}</small></div>
     <button class="iconbtn" id="out" title="Выйти">${icon('out')}</button></div></aside>
     <main><div class="top"><div><h1 id="h1"></h1><div class="sub" id="sub"></div></div><div id="citysw" style="margin-left:auto;display:flex;gap:6px;align-items:center"></div></div><div class="view" id="view"></div></main>`;
   $$('.nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
+  bindLegal(root); // LEGAL_DOCS_API
   $('#out').onclick = async () => { if (confirm('Выйти? Печать на этом компьютере остановится.')) { await window.dudka.logout(); login(); } };
   window.dudka.version().then((v) => { $('#ver').textContent = 'v' + v; }).catch(() => {});
   on('online', (v) => { document.body.classList.toggle('offline', !v); $('#dot').classList.toggle('off', !v); $('#ctext').textContent = v ? 'На связи' : 'Нет связи с сервером'; });
