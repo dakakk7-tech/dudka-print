@@ -1,6 +1,6 @@
 {
   "name": "dudka-print",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Дудка Печать — станция печати наклеек",
   "author": "Дудка Smoke",
   "main": "main.js",
@@ -20,6 +20,7 @@
     },
     "files": [
       "main.js",
+      "shared-session.js",
       "preload.js",
       "renderer/**/*",
       "build/icon.png",

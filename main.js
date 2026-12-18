@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, shell, ipcMain, safeStorage, Tray, nativeImage
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
+const { readShared, writeShared } = require('./shared-session'); // SSO_V1
 
 const SERVER = 'https://45-10-219-56.sslip.io';
 const API = SERVER + '/api';
@@ -25,12 +26,28 @@ function loadSession() {
     const b = fs.readFileSync(sessFile());
     const s = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString('utf8');
     const o = JSON.parse(s);
-    sess = { token: o.token || '', pass: o.pass || '', passExp: o.passExp || 0 };
+    sess = { token: o.token || '', pass: o.pass || '', passExp: o.passExp || 0, ts: o.ts || 0 };
   } catch {
-    sess = { token: '', pass: '', passExp: 0 };
+    sess = { token: '', pass: '', passExp: 0, ts: 0 };
   }
+  adoptShared();
+}
+/** SSO_V1: взять вход из второй программы, если он новее своего */
+function adoptShared() {
+  const sh = readShared();
+  if (sh && sh.token && (sh.token !== sess.token || (sh.pass && sh.pass !== sess.pass)) && (sh.ts || 0) >= (sess.ts || 0)) {
+    sess = { token: sh.token, pass: sh.pass || '', passExp: sh.passExp || 0, ts: sh.ts || Date.now() };
+    saveLocal();
+    return true;
+  }
+  return false;
 }
 function saveSession() {
+  sess.ts = Date.now();
+  saveLocal();
+  writeShared(sess); // SSO_V1: вход и пропуск 2FA сразу видит вторая программа
+}
+function saveLocal() {
   try {
     if (!sess.token) {
       fs.rmSync(sessFile(), { force: true });
@@ -64,6 +81,10 @@ async function call(method, p, body, withAuth = true) {
     } catch {
       data = { message: txt.slice(0, 200) };
     }
+    if (r.status === 401 && withAuth && !call._retry && adoptShared()) {
+      call._retry = true; // SSO_V1: ключ сменился во второй программе
+      try { return await call(method, p, body, withAuth); } finally { call._retry = false; }
+    }
     return { ok: r.ok, status: r.status, data };
   } finally {
     clearTimeout(t);
@@ -74,7 +95,7 @@ ipcMain.handle('api', (_e, method, p, body) => {
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new Error('bad method');
   return call(method, p, body);
 });
-ipcMain.handle('session:has', () => !!sess.token);
+ipcMain.handle('session:has', () => { if (!sess.token) adoptShared(); return !!sess.token; });
 ipcMain.handle('login:start', async () => {
   const r = await call('POST', '/pc/start', {}, false);
   if (!r.ok) return { error: r.data?.message || r.data?.error || 'Не удалось получить код', status: r.status };
@@ -82,6 +103,7 @@ ipcMain.handle('login:start', async () => {
   return { code: r.data.code, expiresIn: r.data.expiresIn };
 });
 ipcMain.handle('login:poll', async () => {
+  if (adoptShared() && sess.token) { pending = null; return 'ok'; } // SSO_V1: вошли во второй программе
   if (!pending) return 'expired';
   const r = await call('POST', '/pc/poll', pending, false);
   if (!r.ok) return 'pending';
