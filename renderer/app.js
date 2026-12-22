@@ -136,14 +136,14 @@ function startPollers() {
 }
 
 /* CITY_24: город печати. Основатель переключает, остальные печатают свой город */
-const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', ALL: 'Все города' };
+const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', KHV: 'Хабаровск', ALL: 'Все города' };
 async function drawCity(role) {
   const box = $('#citysw'); if (!box) return;
   let d = {};
   try { d = await api('GET', '/admin/city'); } catch (e) { return; }
   if (role !== 'FOUNDER') { box.innerHTML = `<span class="pill">📍 ${esc(CITY_NAMES[d.city] || 'Комсомольск')}</span>`; return; }
   const pc = d.print || 'KMS';
-  box.innerHTML = `<span class="muted" style="font-size:13px">Печатать:</span>` + ['KMS', 'AMR', 'ALL'].map((k) => `<button class="btn ${k === pc ? 'primary' : ''}" data-c="${k}">${CITY_NAMES[k]}</button>`).join('');
+  box.innerHTML = `<span class="muted" style="font-size:13px">Печатать:</span>` + ['KMS', 'AMR', 'KHV', 'ALL'].map((k) => `<button class="btn ${k === pc ? 'primary' : ''}" data-c="${k}">${CITY_NAMES[k]}</button>`).join('');
   $$('[data-c]', box).forEach((b) => (b.onclick = async () => {
     try { await api('GET', '/admin/city/print?c=' + b.dataset.c); toast('Печать', 'Теперь печатаю: ' + CITY_NAMES[b.dataset.c]); } catch (e) { toast('Не получилось', e.message, 'err'); }
     drawCity(role); go(cur);
