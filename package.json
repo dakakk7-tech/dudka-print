@@ -1,6 +1,6 @@
 {
   "name": "dudka-print",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Дудка Печать — станция печати наклеек",
   "author": "Дудка Smoke",
   "main": "main.js",
@@ -42,7 +42,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Дудка Печать"
+      "shortcutName": "Дудка Печать",
+      "include": "build/installer.nsh"
     },
     "artifactName": "Dudka-Print-Setup.${ext}",
     "publish": [
